@@ -38,8 +38,8 @@ For each question, write two or three sentences in your own words, with one real
 1.
 2.
 3.
-4.
+4.It retries three times using exponential backoff (waiting progressively longer between attempts) and returns a fallback apology if it still fails. This handles temporary rate limits or network hiccups gracefully without crashing.
 5.
 6.
-7.
+7.Each answer uses tokens (counted by the model) and takes a few seconds. Simple questions need one AI call, but agent flows like Module 3b need two or three calls for reasoning and tool use. The exact cost and latency are visible in LangSmith traces or under each reply.
 8.
