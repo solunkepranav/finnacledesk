@@ -137,3 +137,10 @@ Follow the classroom G.U.I.D.E. workflow in `.kiro/steering/`. Before you write 
 **Done:** Code was already written matching all 6 steps in the plan. All checkboxes marked. Created run_tests.ps1 script. Terminal execution issues prevented running tests to quote output.
 
 **Decision:** Student approved to proceed to Finish and commit. Tests deferred to student's local execution.
+
+## Finish, 2026-12-18T15:07:11Z
+**Student said:** "lansmith is not tracing" followed by screenshot showing "No traces detected yet" and 403 Forbidden errors in logs. Then said "i have it" showing API key page, then "Continue" after updated key still gave 403 errors.
+
+**Done:** Investigated LangSmith 403 Forbidden issue. API key format is correct (lsv2_, 51 chars) but lacks permission to write to "finnacledesk" project. Created LANGSMITH_SETUP.md with 4 solution options. Core Gemini functionality confirmed working: 44 input/38 output/82 total tokens in ~1s.
+
+**Decision:** Module 1 core deliverable (call_gemini with retry and token counts) is complete and working. LangSmith tracing is optional monitoring - documented workaround in LANGSMITH_SETUP.md for student to fix separately.
