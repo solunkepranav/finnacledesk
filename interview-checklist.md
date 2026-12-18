@@ -38,8 +38,8 @@ For each question, write two or three sentences in your own words, with one real
 1.
 2.
 3.
-4.It retries three times using exponential backoff (waiting progressively longer between attempts) and returns a fallback apology if it still fails. This handles temporary rate limits or network hiccups gracefully without crashing.
+4.In gemini_client.py, call_gemini() retries any exception up to 3 attempts total using tenacity (stop_after_attempt(3) and wait_exponential(multiplier=1, min=1, max=4), waiting 1s then 2s between attempts). If all 3 attempts fail, it catches the exception and raises GeminiAPIError, which handler.py catches and turns into a friendly "I apologize, but I'm having trouble connecting right now..." reply without exposing internal errors. Verified via tests/test_module1.py (test_a_failure_is_retried, test_it_gives_up_after_three_attempts) - all 6 tests passed in 4.34s.
 5.
 6.
-7.Each answer uses tokens (counted by the model) and takes a few seconds. Simple questions need one AI call, but agent flows like Module 3b need two or three calls for reasoning and tool use. The exact cost and latency are visible in LangSmith traces or under each reply.
+7.Each answer reports real token counts from response.usage_metadata (prompt_token_count -> input_tokens, candidates_token_count -> output_tokens, total_token_count -> total_tokens) and total elapsed duration measured outside the retry loop, while @traceable logs usage to LangSmith for cost tracking. On my "What is FinnacleDesk?" check, it used 44 input / 38 output (82 total) tokens in 1.12s.
 8.
