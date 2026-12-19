@@ -1,0 +1,10 @@
+2026-12-19 13:58:53,640 - mcp.server.lowlevel.server - INFO - Processing request of type CallToolRequest
+2026-12-19 13:58:53,648 - mcp.server.lowlevel.server - WARNING - Tool 'search_tools' not listed, no validation will be performed
+2026-12-19 13:58:53,648 - mcp.server.lowlevel.server - INFO - Processing request of type ListToolsRequest
+2026-12-19 13:58:53,758 - mcp.server.lowlevel.server - INFO - Processing request of type CallToolRequest
+2026-12-19 13:58:53,758 - mcp.server.lowlevel.server - WARNING - Tool 'search_tools' not listed, no validation will be performed
+2026-12-19 13:58:54,351 - mcp.server.lowlevel.server - INFO - Processing request of type CallToolRequest
+2026-12-19 13:58:54,355 - finnacle_mcp_server.server - INFO - search_handbook called by E012
+2026-12-19 13:58:55,280 - httpx2 - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemini-embedding-2:batchEmbedContents "HTTP/1.1 200 OK"
+2026-12-19 13:58:55,343 - handbook_search - INFO - Found 5 passages, best score: 0.66
+Error: 'charmap' codec can't encode character '\u20b9' in position 113: character maps to <undefined>

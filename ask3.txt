@@ -1,0 +1,14 @@
+{
+  "reply": "",
+  "steps": [
+    {
+      "kind": "refusal",
+      "title": "Access restricted",
+      "detail": "You can only access your own information"
+    }
+  ],
+  "refusal": {
+    "title": "Access restricted",
+    "reason": "You can only access your own information"
+  }
+}

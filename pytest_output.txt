@@ -1,0 +1,157 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\Admin\Workspaces\FinnacleDesk
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.15.1
+collected 12 items
+
+tests\test_module3b.py .......FFFFF                                      [100%]
+
+================================== FAILURES ===================================
+_________________ test_the_agent_calls_the_tool_then_answers __________________
+tests\test_module3b.py:74: in test_the_agent_calls_the_tool_then_answers
+    result = run_agent()
+             ^^^^^^^^^^^
+tests\test_module3b.py:46: in run_agent
+    return run_with_mcp(lambda session: agent.answer(session, text, asker_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mcp_runtime.py:72: in run_with_mcp
+    raise _first_real_error(group) from None
+mcp_runtime.py:44: in _with_session
+    return await work(session)
+           ^^^^^^^^^^^^^^^^^^^
+agent.py:171: in answer
+    final_state = await app.ainvoke(initial_state)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\pregel\main.py:4178: in ainvoke
+    async for chunk in self.astream(
+.venv\Lib\site-packages\langgraph\pregel\main.py:3529: in astream
+    async for _ in runner.atick(
+.venv\Lib\site-packages\langgraph\pregel\_runner.py:397: in atick
+    await arun_with_retry(
+.venv\Lib\site-packages\langgraph\pregel\_retry.py:737: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:756: in ainvoke
+    input = await asyncio.create_task(
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:522: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent.py:89: in tool_step
+    state["steps"].append(tool_step(call.name, error, elapsed))
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: tool_step() takes 1 positional argument but 3 were given
+E   During task with name 'tools' and id '84d25a87-e9fc-4907-a0ba-e080a467ab61'
+________________ test_the_steps_are_in_the_order_they_happened ________________
+tests\test_module3b.py:84: in test_the_steps_are_in_the_order_they_happened
+    kinds = [s["kind"] for s in run_agent()["steps"]]
+                                ^^^^^^^^^^^
+tests\test_module3b.py:46: in run_agent
+    return run_with_mcp(lambda session: agent.answer(session, text, asker_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mcp_runtime.py:72: in run_with_mcp
+    raise _first_real_error(group) from None
+mcp_runtime.py:44: in _with_session
+    return await work(session)
+           ^^^^^^^^^^^^^^^^^^^
+agent.py:171: in answer
+    final_state = await app.ainvoke(initial_state)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\pregel\main.py:4178: in ainvoke
+    async for chunk in self.astream(
+.venv\Lib\site-packages\langgraph\pregel\main.py:3529: in astream
+    async for _ in runner.atick(
+.venv\Lib\site-packages\langgraph\pregel\_runner.py:397: in atick
+    await arun_with_retry(
+.venv\Lib\site-packages\langgraph\pregel\_retry.py:737: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:756: in ainvoke
+    input = await asyncio.create_task(
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:522: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent.py:89: in tool_step
+    state["steps"].append(tool_step(call.name, error, elapsed))
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: tool_step() takes 1 positional argument but 3 were given
+E   During task with name 'tools' and id 'b1ed0212-1a22-657c-955a-ca9da3f01d7a'
+________________________ test_the_tokens_are_added_up _________________________
+tests\test_module3b.py:90: in test_the_tokens_are_added_up
+    result = run_agent()
+             ^^^^^^^^^^^
+tests\test_module3b.py:46: in run_agent
+    return run_with_mcp(lambda session: agent.answer(session, text, asker_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mcp_runtime.py:72: in run_with_mcp
+    raise _first_real_error(group) from None
+mcp_runtime.py:44: in _with_session
+    return await work(session)
+           ^^^^^^^^^^^^^^^^^^^
+agent.py:171: in answer
+    final_state = await app.ainvoke(initial_state)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\pregel\main.py:4178: in ainvoke
+    async for chunk in self.astream(
+.venv\Lib\site-packages\langgraph\pregel\main.py:3529: in astream
+    async for _ in runner.atick(
+.venv\Lib\site-packages\langgraph\pregel\_runner.py:397: in atick
+    await arun_with_retry(
+.venv\Lib\site-packages\langgraph\pregel\_retry.py:737: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:756: in ainvoke
+    input = await asyncio.create_task(
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:522: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent.py:89: in tool_step
+    state["steps"].append(tool_step(call.name, error, elapsed))
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: tool_step() takes 1 positional argument but 3 were given
+E   During task with name 'tools' and id '25a4e77f-94b6-615b-d24c-9b4856c14805'
+__________________ test_the_agent_stops_after_four_ai_calls ___________________
+tests\test_module3b.py:96: in test_the_agent_stops_after_four_ai_calls
+    result = run_agent()
+             ^^^^^^^^^^^
+tests\test_module3b.py:46: in run_agent
+    return run_with_mcp(lambda session: agent.answer(session, text, asker_id))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mcp_runtime.py:72: in run_with_mcp
+    raise _first_real_error(group) from None
+mcp_runtime.py:44: in _with_session
+    return await work(session)
+           ^^^^^^^^^^^^^^^^^^^
+agent.py:171: in answer
+    final_state = await app.ainvoke(initial_state)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\pregel\main.py:4178: in ainvoke
+    async for chunk in self.astream(
+.venv\Lib\site-packages\langgraph\pregel\main.py:3529: in astream
+    async for _ in runner.atick(
+.venv\Lib\site-packages\langgraph\pregel\_runner.py:397: in atick
+    await arun_with_retry(
+.venv\Lib\site-packages\langgraph\pregel\_retry.py:737: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:756: in ainvoke
+    input = await asyncio.create_task(
+.venv\Lib\site-packages\langgraph\_internal\_runnable.py:522: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent.py:89: in tool_step
+    state["steps"].append(tool_step(call.name, error, elapsed))
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: tool_step() takes 1 positional argument but 3 were given
+E   During task with name 'tools' and id 'd4ea560c-c60a-e577-0c04-fcdf87129f2b'
+______________ test_two_messages_in_a_row_through_the_chat_page _______________
+tests\test_module3b.py:111: in test_two_messages_in_a_row_through_the_chat_page
+    assert "EXP-0033" in r.json()["reply"]
+E   AssertionError: assert 'EXP-0033' in 'Sorry, something went wrong on my side. Please try again.'
+=========================== short test summary info ===========================
+FAILED tests/test_module3b.py::test_the_agent_calls_the_tool_then_answers - T...
+FAILED tests/test_module3b.py::test_the_steps_are_in_the_order_they_happened
+FAILED tests/test_module3b.py::test_the_tokens_are_added_up - TypeError: tool...
+FAILED tests/test_module3b.py::test_the_agent_stops_after_four_ai_calls - Typ...
+FAILED tests/test_module3b.py::test_two_messages_in_a_row_through_the_chat_page
+======================== 5 failed, 7 passed in 13.21s =========================
