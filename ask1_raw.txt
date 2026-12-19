@@ -1,0 +1,9 @@
+﻿{
+  "reply": "An error occurred processing your request.",
+  "steps": [
+    {
+      "kind": "check",
+      "title": "CLI error"
+    }
+  ]
+}
