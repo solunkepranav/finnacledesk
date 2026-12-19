@@ -1,8 +1,0 @@
-2026-12-19 13:59:27,246 - mcp.server.lowlevel.server - INFO - Processing request of type CallToolRequest
-2026-12-19 13:59:27,260 - mcp.server.lowlevel.server - WARNING - Tool 'search_tools' not listed, no validation will be performed
-2026-12-19 13:59:27,265 - mcp.server.lowlevel.server - INFO - Processing request of type ListToolsRequest
-2026-12-19 13:59:27,364 - mcp.server.lowlevel.server - INFO - Processing request of type CallToolRequest
-2026-12-19 13:59:27,372 - mcp.server.lowlevel.server - WARNING - Tool 'search_tools' not listed, no validation will be performed
-2026-12-19 13:59:27,934 - mcp.server.lowlevel.server - INFO - Processing request of type CallToolRequest
-2026-12-19 13:59:27,939 - finnacle_mcp_server.server - INFO - get_my_expense_claims called by E017
-Error: 'charmap' codec can't encode character '\u20b9' in position 74: character maps to <undefined>
