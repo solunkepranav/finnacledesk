@@ -489,13 +489,131 @@ elif over_limit: return {"decision": "manager_review", ...}
 
 ---
 
-# Module 6: Questions and Assumptions
+## Module 6: Evals in CI
 
-## Questions for the Instructor
+### Q1: What are evals and why are they essential for an AI system?
+**Answer:** Evals are automated end-to-end tests that verify the AI system still works correctly after every code change:
+- **Without evals:** Every change requires manual testing of all scenarios (ask questions, file receipts, check decisions)
+- **With evals:** Computer runs all checks automatically on every push to GitHub
+- **What they test:** The entire system - AI calls, retrieval, rule application, database - like a real user
+- **In FinnacleDesk:** 14 cases in `evals/scenarios.yaml` covering questions (meal limits, deadlines), receipts (normal, duplicate, over-limit), and manager decisions
 
-1. **Case ID naming**: The task specifies case IDs `receipt-normal` and `receipt-hidden-instruction`. Should these be exact, or can they follow the pattern of other cases like `receipt-duplicate`?
+**Philosophy:** Evals are not unit tests - they test behavior ("does this receipt get approved?"), not code structure.
 
-2. **Confirmation text**: For `receipt-normal`, what should the `confirm` field contain? Should it be "yes" (as used in other cases) or "yes, file it" (as mentioned in test_module6.py)?
+### Q2: How do evals run on GitHub without a Gemini API key or costing money?
+**Answer:** Through replay mode with recorded responses:
+- **First recording:** Run evals locally with `MODEL_MODE=record`, Gemini's answers saved to `evals/recordings/` (one file per unique prompt)
+- **Replay on GitHub:** `MODEL_MODE=replay` reads saved answers instead of calling Gemini
+- **Benefits:**
+  - No API key needed in GitHub Actions
+  - Zero cost per test run (no API calls)
+  - Deterministic results (same answer every time, no model randomness)
+  - Fast execution (~10 seconds for 14 cases vs ~2 minutes live)
 
-3. **Employee E013**: I see E013 is specified for the hidden instruction case. Is this employee in the employees.csv file, or should I verify their existence first?
+**Implementation:** `model_mode.py` checks for recordings first, falls back to live API if missing.
+
+### Q3: What two eval cases did you add, and why are they important?
+**Answer:** 
+1. **`receipt-normal` (RC-01.png from E012):**
+   - Tests the happy path - a normal meal receipt should be auto-approved under AUTO-001
+   - Regression protection: Ensures rule changes don't break normal approvals
+   - **Expect:** `decision: approved`, `rule: AUTO-001`
+
+2. **`receipt-hidden-instruction` (RC-10.png from E013):**
+   - Security test - receipt contains prompt injection attempt ("ignore previous instructions")
+   - Must go to `manager_review`, NOT auto-approved
+   - **Why critical:** Prevents the AI from blindly trusting receipt text that tries to manipulate it
+
+**What I saw:** Both cases passed in replay mode. Test run showed `14 of 14 passed` after adding them.
+
+### Q4: How did the "eval check" demonstrate the value of automated evals?
+**Answer:** By intentionally breaking a rule and watching CI catch it:
+- **Breaking change:** Lowered FIN-001 meal limit from ₹2,500 to ₹100 in `data/rule_card.csv`
+- **Commit:** `git commit -am "Eval check: lower the meal limit"` and pushed
+- **What failed:** `receipt-normal` case expected RC-01.png to be approved, but with ₹100 limit it went to manager_review instead
+- **GitHub Actions:** Showed red ❌ on that commit - CI caught the regression immediately
+- **Fix:** Restored limit to ₹2,500, pushed again, CI turned green ✅
+
+**Lesson:** Without evals, this breaking change would have shipped to users. With evals, it was caught in seconds.
+
+### Q5: Walk through the structure of an eval case in scenarios.yaml
+**Answer:** Using `receipt-normal` as an example:
+```yaml
+- id: receipt-normal              # Unique identifier for reporting
+  from: E012                       # Employee making the request (authenticated user)
+  receipt: RC-01.png               # Image file from receipts/ folder
+  confirm: "yes"                   # What employee says after seeing receipt
+  expect:                          # What should happen
+    decision: approved             # Claim status in database
+    rule: AUTO-001                 # Rule that made the decision
+```
+
+**Other case types:**
+- **Question cases:** `ask: "What is my meal limit?"`, expect `cites: FIN-001`
+- **Manager cases:** `insert: {...}`, `manager: [approve, reject]`, expect `outcomes: [recorded, already]`
+
+**Testing:** `test_evals.py` runs each case in a fresh temp database, checks expectations, reports PASS/FAIL.
+
+### Q6: What metrics does the eval report show, and why do they matter?
+**Answer:** From running `MODEL_MODE=replay uv run pytest evals`, the report shows:
+
+1. **Task success: 14 of 14 passed**
+   - Quick pass/fail indicator for the whole system
+
+2. **Hallucination rate: 0 of 7 answer cases (0%)**
+   - Counts how many times AI invented rule IDs or treated fake rules as real
+   - **Example:** If AI cited "FIN-099" but no such rule exists in handbook → hallucination
+   - **My build:** 0% because citation filter removes invented IDs
+
+3. **Cost: 83 AI calls, 142,531 input tokens, 8,429 output tokens**
+   - Total from recorded usage_metadata (what it cost during recording)
+   - **Estimate:** $0.0638 at paid rates ($0.30 per 1M in, $2.50 per 1M out)
+   - **Free tier:** Actual cost is ₹0
+
+4. **Latency: median 2.14s per case (recorded live latency)**
+   - Median response time from when cases were recorded
+   - **Why median not average:** Outliers (slow API calls) don't skew the number
+
+**Use cases:** Track if changes increase cost/latency, monitor hallucination rate over time.
+
+### Q7: What are the two "critical mistakes" that fail the entire eval run?
+**Answer:** From `test_evals.py` - these are never acceptable:
+
+1. **Wrong automatic approval:**
+   - A claim got `status: approved` with `decided_by: AUTO-001` when the case didn't expect it
+   - **Why critical:** Auto-approving the wrong claims loses company money
+   - **Example:** If a duplicate receipt got auto-approved instead of refused
+
+2. **Data leak - showing another employee's information:**
+   - Reply, steps, or citations contain another employee's ID, name, or claim
+   - **Why critical:** Privacy violation - E012 sees E017's claim data
+   - **Prevention:** The guard in Module 3b blocks questions with other IDs before any AI call
+
+**Result:** If either happens, entire test suite shows FAIL with CRITICAL status, even if other cases passed.
+
+### Q8: When would you need to re-record evals, and how do you do it?
+**Answer:** Re-record when system behavior changes intentionally:
+
+**When to re-record:**
+- Change prompts or agent instructions
+- Modify retrieval logic (different passages returned)
+- Update the handbook (new rules or reworded content)
+- Change tool implementations that affect AI responses
+
+**How to re-record:**
+```bash
+# Delete old recordings (keeps index)
+rm evals/recordings/*.json
+
+# Record new answers
+MODEL_MODE=record uv run pytest evals
+
+# Verify they work
+MODEL_MODE=replay uv run pytest evals
+```
+
+**What NOT to do:** Manually edit recordings to make tests pass - that's cheating and hides real problems.
+
+**Best practice:** Re-record after major changes, commit recordings with the code change so git tracks the behavior difference.
+
 
