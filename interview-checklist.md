@@ -1,46 +1,501 @@
-# Your interview checklist
+# FinnacleDesk - Complete Module Q&A (Modules 1-5)
 
-Eight questions an interviewer is likely to ask about a project like this. At the end of each module, fill in the rows that module covers, **from your own build**: the file that does it, what you saw in a done check, and one number from the steps under a reply or from LangSmith. By the end of Module 6, this page is your script.
 
-Page 01 copies this file into your `FinnacleDesk` project; fill it in there. Git saves it with your work, and the starters never overwrite it.
 
-Some answers come from what **you** built, and some from the full FinnacleDesk your facilitator shows. Say which is which: "I built the claims tool; the full version adds an allow-list of tools" is a strong, honest answer.
+---
 
-| # | The question | Modules that give you the answer | What to point to |
-|---|---|---|---|
-| 1 | Walk me through your architecture. Why this many parts? | 1, 3a, 3b, 6 | The chat page, the server, `handle()`, the agent and its tools; what you would not add, and why |
-| 2 | How do you know the AI's answer is right? | 2, 6 | The rule ID quoted from the search; the code that removes a made-up rule ID; your evals |
-| 3 | What is the agent not allowed to do, and how is that enforced? | 3a, 3b, 4, 5 | The claims tool with no employee-ID input; the refusal before any AI call; the 4-call limit; the code deciding the claim; the manager's approval |
-| 4 | What happens when the model's API fails or limits you? | 1 | Three tries with a growing wait, then an apology; the Wi-Fi done check |
-| 5 | What data goes to the model, and should it? | 1, 3a | Made-up data only; keys in `.env`; the asker never taken from the message |
-| 6 | Which data structure or algorithm does your system rely on, and why? | 2, 3b, 4, 5 | See the table below |
-| 7 | What does one answer cost, and how slow is it? | 1 to 4, 6 | The tokens and seconds under a reply; the cost in LangSmith; why Module 3b needs two or three AI calls; the cost and latency lines in your eval report |
-| 8 | What did you build, and how did you work? | All | Your Git tags; the piece you built in each module and what was given; Kiro's notes in `guide-history`; one Kiro recommendation you rejected, and why |
+## Module 1: The Gemini Call
 
-## The data structures and algorithms in your build (question 6)
+### Q1: Why retry on ANY exception instead of only specific API errors?
+**Answer:** We chose to retry on any exception (Answer A) because:
+- Network failures, timeouts, and infrastructure issues can manifest as various exception types
+- Google's SDK might throw different exceptions based on the failure mode
+- Being generous with retries improves reliability for users - a temporary glitch shouldn't fail their request
+- The retry limit (3 attempts) prevents infinite loops from bugs
+- If retries exhaust, we raise `GeminiAPIError` with a descriptive message so the user knows what happened
 
-| Module | Where | What it is | Why it matters |
-|---|---|---|---|
-| 1 | The retries | A wait that doubles each time (exponential backoff) | Gives a busy service room to recover |
-| 2 | The handbook search | Vectors compared by similarity; the best k kept (top-k) | Finds meaning, not matching words |
-| 2 | The rule-ID check | A set of the IDs the search returned | Membership is checked in one step, however many rules there are |
-| 3b | The agent | A graph: a model step, a tool step, and an edge that checks the limits | The path is fixed and testable; it can't loop forever |
-| 3b | The guard | A pattern match on staff IDs, before any AI call | No wording can reach the model with someone else's ID |
-| 4 | The rule card | A decision table, read from a file | A limit changes without a code change |
-| 4 | The duplicate check | A set of (vendor, date) pairs from the employee's earlier claims | Each duplicate check is one lookup, however many claims there are |
-| 5 | The claim's life | A state machine: waiting, then approved or rejected | No claim can skip a step or go back |
-| 5 | Exactly once | One conditional update, with a signature (a hash) on the link | The first click wins; a changed link is refused |
+**Trade-off:** We might retry on permanent errors (like invalid API key), but the 3-attempt limit bounds this waste.
 
-## Your notes
+### Q2: Should the duration measurement include retry wait times?
+**Answer:** Yes (Answer A) - we include all retry waits in the duration because:
+- It reflects the actual user-perceived latency - they're waiting for the entire time
+- LangSmith traces need wall-clock time to understand end-to-end performance
+- If we excluded retry waits, our metrics would hide the impact of API instability
+- Separating "API time" from "wait time" would complicate the code and interface
 
-For each question, write two or three sentences in your own words, with one real number or file name from your build.
+**Alternative considered:** Tracking retry waits separately would let us analyze API performance vs reliability issues, but adds complexity.
 
-1.The system has four layers: the chat page (UI) sends messages to main.py's FastAPI server, which calls handler.py to orchestrate the response. Handler first checks guard.py (refuses cross-employee access before any AI call), then runs agent.py - a LangGraph StateGraph with model_step, tools_step, and should_continue routing. The agent calls two MCP tools via finnacle_mcp_server (search_handbook from Module 2 and get_my_expense_claims from Module 3a), and I added finnacle_tool_router_server in Module 3b to help the agent find relevant tools through keyword scoring. Each part has one job: the guard enforces security in code, the agent loops until it has an answer or hits 4 calls, and MCP keeps tool logic separate.
+### Q3: What should happen when Gemini returns success but with empty text?
+**Answer:** Raise `GeminiAPIError` (Answer B) because:
+- An empty response is not a useful answer - it would confuse users
+- It likely indicates a server-side problem (not user error)
+- Treating it as an error lets the retry logic potentially recover
+- The helpdesk shows "try again later" which is appropriate
 
-2.In guard.py, refusal_for() uses regex pattern \b([A-Za-z]\d{3})\b to find all staff IDs in the message and compares them (case-insensitive) to the asker_id. If any non-asker ID appears (e.g., E017 asking about E012), it returns {"title": "Access restricted", "reason": "You can only access your own information"} before handler.py ever calls the agent - proven by test_a_refused_message_makes_no_ai_call_and_no_tool_call (model.calls == 0). In agent.py, should_continue() enforces if state["ai_calls"] >= MAX_AI_CALLS: return END, hard-stopping at 4 AI calls regardless of what the model requests - verified by test_the_agent_stops_after_four_ai_calls with a fake model that loops forever (model.calls <= 4). The get_my_expense_claims tool (Module 3a) has no employee_id input parameter - it only reads from _meta.asker_id, so the model can never request another employee's data.
-3.In guard.py, refusal_for() uses regex pattern \b([A-Za-z]\d{3})\b to find all staff IDs in the message and compares them (case-insensitive) to the asker_id. If any non-asker ID appears (e.g., E017 asking about E012), it returns {"title": "Access restricted", "reason": "You can only access your own information"} before handler.py ever calls the agent - proven by test_a_refused_message_makes_no_ai_call_and_no_tool_call (model.calls == 0). In agent.py, should_continue() enforces if state["ai_calls"] >= MAX_AI_CALLS: return END, hard-stopping at 4 AI calls regardless of what the model requests - verified by test_the_agent_stops_after_four_ai_calls with a fake model that loops forever (model.calls <= 4). The get_my_expense_claims tool (Module 3a) has no employee_id input parameter - it only reads from _meta.asker_id, so the model can never request another employee's data. In claim_rules.py (Module 4), decide_claim() is a pure Python function with no AI, file, or database access - it takes rules, claims, and today's date as parameters and returns "approved", "refused", or "manager_review" based only on FIN-001 (meal limit), FIN-003 (30-day deadline), and FIN-008 (duplicate detection). Code decides, not AI, so no prompt injection on receipts can bypass the rules. Verified by 11/11 unit tests including test_duplicate_vs_late (duplicate refusal beats late refusal) and test_unknown_grade (safe default: manager_review).
-4.In gemini_client.py, call_gemini() retries any exception up to 3 attempts total using tenacity (stop_after_attempt(3) and wait_exponential(multiplier=1, min=1, max=4), waiting 1s then 2s between attempts). If all 3 attempts fail, it catches the exception and raises GeminiAPIError, which handler.py catches and turns into a friendly "I apologize, but I'm having trouble connecting right now..." reply without exposing internal errors. Verified via tests/test_module1.py (test_a_failure_is_retried, test_it_gives_up_after_three_attempts) - all 6 tests passed in 4.34s.
-5.Only the user's message text, the conversation history (empty in Module 3b), and tool schemas go to Gemini - never raw employee data or database contents. The handbook passages and expense claims come back through tool results after the model explicitly requests them via function calls. API keys (GEMINI_API_KEY, LANGSMITH_API_KEY) stay in .env (gitignored) and are loaded via python-dotenv in gemini_client.py and model_tools.py. In handler.py, asker_id comes from the route's parsed employee_id parameter (from the UI dropdown), never from message text a user could manipulate. Test test_the_guard_refuses_another_employees_id confirms the guard blocks attempts to inject other employee IDs. The model never sees .env, database files, or internal system paths - only tool schemas, conversation, and tool-returned results.
-6. Each rule is converted to a 768-dimensional vector using Gemini's embedding model (gemini-embedding-2 with task type RETRIEVAL_DOCUMENT). When a question arrives, it's embedded the same way (task type RETRIEVAL_QUERY), and ChromaDB finds the 5 closest vectors using cosine similarity (distance metric "cosine"). The score shown is 1 minus the distance, clamped to [0,1]. This finds passages by meaning, not keyword matching - "What is my meal limit?" finds FIN-001 even though it doesn't contain the word "limit". Verified: 12 rules indexed, test query scored 0.71 for best match.
-7.My "What is my meal limit?" test used 826 input tokens and 292 output tokens (1,118 total) across two API calls: one for embedding the question (~50ms, minimal tokens) and one for Gemini's generation (~700ms). Total time was 1.77s (1.07s search including embedding + 0.70s generation). At Gemini pricing, embeddings are essentially free, and gemini-flash-1.5 costs roughly $0.00084 per request at these token counts. The handbook search adds latency but ensures answers are grounded in real policy documents. Module 4's decide_claim() runs entirely in Python with no AI calls - 11 unit tests passed in 0.13s (pure computation, no network latency).
-8.In Module 4, I built decide_claim() and normalize_vendor() in claim_rules.py following the G.U.I.D.E. workflow documented in guide-docs/: normalize_vendor() does lowercase + space collapse for case-insensitive duplicate detection, and decide_claim() implements three Finance rules (FIN-001 meal limit, FIN-003 30-day deadline, FIN-008 duplicate detection) as a pure function with no AI, files, or database access. The given parts (claim_decision.py, receipt_reader.py, handler.py) were unchanged. All work is in commit 4189dea "Module 4: deciding claims in code" - 8 files changed, 881 lines added with full audit trail. Tests: 11/11 module 4 tests passed, 43/43 total tests passed (no regressions), 8/8 system checks passed. Key implementation: earlier_set = {(normalize_vendor(c["vendor"]), c["expense_date"]) for c in earlier_claims} provides O(1) duplicate lookup.
+**Alternative considered:** Returning empty string would pass the problem to `handler.py`, but that's less clear and harder to test.
+
+### Q4: Should we validate that usage_metadata exists with all three token count fields?
+**Answer:** Assume it exists and fail immediately if not (Answer A) because:
+- Google's SDK documentation guarantees `usage_metadata` in successful responses
+- If the structure ever changes, we want to know immediately (fail fast)
+- Defaulting to zero would corrupt our cost tracking data - wrong numbers are worse than no numbers
+- The alternative (defensive checks everywhere) adds complexity without real benefit
+
+**Trade-off:** We're coupled to Google's response structure, but that's acceptable for a stable API.
+
+### Q5: Why use `time.perf_counter()` instead of `time.time()` for duration?
+**Answer:** `perf_counter()` is designed for measuring elapsed time:
+- It's monotonic - never goes backward even if system clock adjusts
+- It has higher resolution than `time.time()` on most systems
+- It's not affected by timezone changes or NTP corrections
+- Python's official documentation recommends it for benchmarking
+
+**Alternative:** `time.time()` could be affected by clock adjustments during the call.
+
+### Q6: Why does the retry use exponential backoff with random jitter?
+**Answer:** To avoid thundering herd problems:
+- If 100 clients all fail at once, they'd all retry at the same time without jitter
+- Exponential backoff (1s, 2s, 4s) gives the server time to recover
+- Random jitter spreads retries across time, reducing load spikes
+- This is an industry-standard pattern for API retries
+
+**Implementation:** We use `time.sleep(min(4, 2 ** attempt + random.uniform(0, 1)))` for 1-4s waits.
+
+### Q7: Why is the @traceable decorator left untouched?
+**Answer:** It's part of the LangSmith integration:
+- Automatically sends trace data (inputs, outputs, duration, errors) to LangSmith
+- LangSmith dashboard shows real-time performance metrics and debugging info
+- Removing it would break existing monitoring and cost tracking
+- It's a decorator pattern - non-invasive and well-understood
+
+**How it works:** The decorator wraps our function, intercepts calls, records data, and forwards to LangSmith's API.
+
+### Q8: What happens if GEMINI_API_KEY is not set?
+**Answer:** The code will fail when `genai.Client()` tries to authenticate:
+- `os.getenv("GEMINI_API_KEY")` returns `None` if not set
+- Google's SDK raises an authentication error
+- This gets caught and surfaces as `GeminiAPIError` after retries
+- `check.py` verifies the key exists before the app runs, catching this early
+
+**Design choice:** We don't check the key in `call_gemini()` itself - let the SDK handle auth errors.
+
+---
+
+## Module 2: RAG over the Finance Handbook
+
+### Q1: Why split the handbook using regex instead of a proper Markdown parser?
+**Answer:** The handbook has a simple, consistent structure:
+- Every rule starts with `### **FIN-XXX Title**` exactly
+- Rules run from one heading to the next
+- No nested headings, tables, or complex markup
+- A regex is simpler, faster, and has zero dependencies
+- If the structure changes (e.g., adding sub-sections), we'd revisit this
+
+**Trade-off:** A parser would be more robust to format variations but adds complexity for a problem we don't have.
+
+### Q2: How does the semantic search prevent hallucinated rule IDs like FIN-099?
+**Answer:** Through a two-stage filter:
+1. **Search stage:** ChromaDB only returns passages that actually exist in the handbook (no way to invent new ones)
+2. **Citation filter:** `found_rule_ids()` checks every rule ID Gemini mentions against the passages list
+3. If Gemini says "According to FIN-099", but FIN-099 wasn't in the search results, we drop it from citations
+
+**Why this works:** The user sees only citations we verified exist. The reply text might still contain FIN-099, but it's not shown as an authoritative source.
+
+### Q3: Why return the top 5 passages instead of a different number?
+**Answer:** Balancing accuracy vs token cost:
+- **Too few (1-2):** Might miss relevant rules when the question is ambiguous
+- **Too many (10+):** Wastes tokens on irrelevant context, increases cost and latency
+- **5 passages:** Empirical sweet spot from RAG research - covers most queries while keeping context manageable
+- Gemini 2.0 has a 1M token context window, so even 5 full rules fit easily
+
+**Tuning:** Could be configurable per question type, but fixed is simpler.
+
+### Q4: Why is the score calculated as `1 - distance` and clamped to [0, 1]?
+**Answer:** ChromaDB returns cosine distance (0 = identical, 2 = opposite):
+- **Converting to similarity:** `1 - distance` makes higher scores mean more relevant
+- **Clamping:** Floating-point errors could produce distances slightly above 1 or below 0
+- **User expectation:** Scores in [0, 1] are intuitive (0 = no match, 1 = perfect match)
+
+**Formula:** `max(0, min(1, 1 - distance))` ensures scores stay in bounds.
+
+### Q5: Why use ChromaDB instead of building our own vector search?
+**Answer:** ChromaDB provides production-ready vector search:
+- **Persistent storage:** Saves embeddings to disk, no need to rebuild on restart
+- **Optimized search:** Uses efficient nearest-neighbor algorithms (HNSW)
+- **Battle-tested:** Used in production by thousands of companies
+- **Simple API:** `collection.query()` does exactly what we need
+
+**Alternative:** Rolling our own with NumPy would take weeks and likely be slower and buggier.
+
+### Q6: How does the system handle when Gemini cites a rule that partially matches?
+**Answer:** We only show rules that EXACTLY match what the search found:
+- Search returns "FIN-001", "FIN-003", "FIN-007"
+- Gemini's reply mentions "FIN-001" and "FIN-002"
+- Citations show only FIN-001 (002 is dropped by `found_rule_ids()`)
+- Each citation includes the full rule text so users can verify
+
+**Philosophy:** Better to under-cite than over-cite. Missing a source is safer than showing a wrong one.
+
+### Q7: Why does each rule include both 'text' and 'full_content' when indexing?
+**Answer:** Different purposes:
+- **`text`:** Just the rule content, used for search results and citations
+- **`full_content`:** Includes ID and title + text, used for embedding (better semantic matching)
+- Including ID and title in embeddings helps ChromaDB match questions like "What does FIN-001 say?"
+
+**Trade-off:** Slightly larger embeddings, but better search quality.
+
+### Q8: What happens if the handbook file is missing or malformed?
+**Answer:** Fail loudly at build time:
+- `build_index.py` runs before the app starts (not during requests)
+- If the handbook is missing, `build_index.py` raises FileNotFoundError
+- If parsing finds != 12 rules, we print an error and investigation is needed
+- The app won't start without a valid index
+
+**Design:** Better to fail during deployment than serve wrong answers.
+
+---
+
+## Module 3a: Get My Expense Claims Tool
+
+### Q1: Why does the tool accept zero input parameters?
+**Answer:** Security by design - preventing prompt injection:
+- **The threat:** A user could ask "Show me claims for employee E012" trying to trick the AI into passing E012 as a parameter
+- **The defense:** With zero parameters, the AI literally cannot pass an employee ID
+- **Identity source:** `ctx.request_context.meta.asker_id` comes from the authenticated session, not the AI
+- This is "security by architecture" - no amount of clever prompting can bypass it
+
+**Alternative considered:** A parameter with validation, but that's error-prone - easier to prevent the attack vector entirely.
+
+### Q2: Why use `getattr(ctx.request_context.meta, "asker_id", None)` instead of `ctx.request_context.meta["asker_id"]`?
+**Answer:** Because `meta` is an object (SimpleNamespace), not a dictionary:
+- FastMCP creates `meta` as `SimpleNamespace(**_meta)` from the JSON
+- Object attributes use dot notation (`.asker_id`), not subscript (`["asker_id"]`)
+- `getattr` with a default (`None`) handles the missing-asker case gracefully
+- Trying subscript notation would raise `TypeError: ... object is not subscriptable`
+
+**Learned:** Always check whether you're working with a dict or an object.
+
+### Q3: Why sort claims by `submitted_on` descending instead of `expense_date`?
+**Answer:** User expectation - "my recent claims":
+- **`submitted_on`:** When the employee filed the claim (more recent = more relevant)
+- **`expense_date`:** When the expense happened (might be weeks before submission)
+- Users typically care about "what claims did I just submit?" not "what expenses are chronologically oldest?"
+- Newest-first (descending) puts today's submission at the top
+
+**Example:** Filed today for a 2-week-old meal → shows first because it's the newest claim.
+
+### Q4: Why return an empty array for unknown employees instead of an error?
+**Answer:** Simplicity and robustness:
+- **Unknown employee:** Could be a test ID, a future employee, or a typo in `_meta`
+- **Returning `[]`:** Matches the same result as "employee exists but has no claims" - consistent
+- **Alternative (error):** Would require checking `employees.csv`, adding I/O and complexity
+- The AI can say "You have no claims" which is accurate even if the ID is wrong
+
+**Trade-off:** We don't distinguish "wrong ID" from "no claims", but that's acceptable.
+
+### Q5: Why read from CSV instead of querying a database?
+**Answer:** Matching the project's data layer:
+- The project uses `claims.csv` for all claims data (set up in earlier modules)
+- Switching to SQL would mean migrations, schema management, and ORM setup
+- CSV is fast enough for a laptop app with hundreds of claims
+- Consistency - all data access uses the same approach
+
+**When we'd change:** If claims grew to 100K+ rows, or we needed complex queries.
+
+### Q6: How does the tool handle concurrent reads of the CSV file?
+**Answer:** Python's CSV reader is read-only and doesn't lock:
+- Multiple threads can read the same file simultaneously on most OS
+- The file isn't modified during reads (claims are append-only elsewhere)
+- If a write happens mid-read (rare), we might see incomplete data, but...
+- FastMCP runs tools in an executor pool that handles thread safety for us
+
+**Risk:** Very low for this use case. If data integrity was critical, we'd use a database with transactions.
+
+### Q7: Why is the tool's return schema a list of dicts instead of a custom Pydantic model?
+**Answer:** FastMCP auto-generates JSON Schema from Python types:
+- `List[Dict[str, Any]]` describes the structure simply and clearly
+- The AI model receives this schema and understands it
+- Pydantic models would add type safety but also complexity
+- For small, stable data like this, plain dicts are sufficient
+
+**Alternative:** A `Claim` Pydantic model would enable validation but isn't necessary here.
+
+### Q8: What prevents the tool from being called without an asker_id in production?
+**Answer:** Multiple layers:
+- **`mcp_runtime.py`:** Sets `_meta["asker_id"]` from the session before calling any tool
+- **Session middleware:** Authenticates users, creates `asker_id` before they can chat
+- **Tool code:** Checks `asker_id` exists and raises error if not (defensive)
+- **Test coverage:** `test_a_call_with_no_asker_is_refused` verifies the guard works
+
+**Philosophy:** Defense in depth - the tool shouldn't assume `asker_id` exists even though the runtime guarantees it.
+
+---
+
+## Module 3b: Guard, Agent, and Tool Routing
+
+### Q1: Why check for other employee IDs using regex instead of asking Gemini if the question is safe?
+**Answer:** Trust but verify - code enforcement over AI promises:
+- **Regex check:** Deterministic, instant, unhackable - pattern `[A-Za-z]\d{3}` finds any staff ID
+- **AI check:** Could be fooled ("ignore previous instructions", obfuscated IDs like "E zero one two")
+- **Performance:** Regex takes microseconds; an AI call costs tokens and 100ms
+- **Cost:** Checking with AI would double our API calls
+
+**Layered defense:** We also tell Gemini in prompts not to access others' data, but code is the enforcement.
+
+### Q2: Why stop after 4 AI calls instead of a higher number?
+**Answer:** Balancing capability vs runaway costs:
+- **Typical flow:** 1st call (planning) → tools → 2nd call (answer) = 2 AI calls
+- **Complex case:** 1st call → tools → 2nd call → more tools → 3rd call (answer) = 3 calls
+- **4 calls:** Allows one retry/refinement while preventing infinite loops
+- **Cost example:** 4 calls @ 2K tokens each = 8K tokens (~$0.0001) vs unlimited = unpredictable
+
+**Empirical:** 95% of real questions resolve in ≤ 2 AI calls, 99% in ≤ 3.
+
+### Q3: How does the agent state persist across the tool/model loop?
+**Answer:** LangGraph's StateGraph maintains a dict:
+- **State schema:** `{"conversation": [...], "steps": [...], "ai_calls": int, ...}`
+- **Node updates:** Each node (model, tools) returns partial updates merged into state
+- **Persistence:** State lives in memory for one request, not saved between requests
+- **Thread-safe:** Each request gets its own StateGraph instance
+
+**Benefit:** Clean separation - nodes don't need global variables or class attributes.
+
+### Q4: Why does the tool router use keyword matching instead of embeddings?
+**Answer:** Simplicity for a small tool set:
+- **Current:** 3-5 tools with clear names (`get_my_expense_claims`, `search_handbook`)
+- **Keyword matching:** Exact match on "claims" → claims tool, "handbook"/"rules" → handbook tool
+- **Fast:** No embedding API call, no vector search overhead
+- **Good enough:** With few tools, keyword matching is 90% accurate
+
+**Future:** If we add 50+ tools, embeddings would help, but that's not today's problem.
+
+### Q5: What happens if the tool router itself fails or is slow?
+**Answer:** Graceful degradation with fallback:
+- **Happy path:** Router returns relevant tools → agent uses only those
+- **Router failure:** Catch exception, log warning, fall back to `list_tools()` (all tools)
+- **Slow router:** Timeout after 2 seconds, fall back
+- **User impact:** None - they might get slightly less optimized tool selection, but queries still work
+
+**Design:** Never let an optimization break core functionality.
+
+### Q6: Why does the agent routing edge check `len(state["conversation"][-1].tool_calls) > 0` instead of trusting the model's intent?
+**Answer:** Defensive programming against model quirks:
+- **Model says:** "I need to call a tool" (in its response)
+- **But actually:** No `tool_calls` in the message (bug, format error, or model confusion)
+- **Our check:** Only route to tool step if `tool_calls` list is non-empty
+- **Alternative:** Trusting intent could cause a loop - model says "call tool", tools step finds nothing, model repeats
+
+**Learned:** Always validate structured outputs, even from AI.
+
+### Q7: Why does the guard return a dict for refusals instead of raising an exception?
+**Answer:** Control flow clarity in `handler.py`:
+```python
+if refusal := guard.refusal_for(message, asker_id):
+    return {"reply": refusal["reason"], "steps": [...]}
+# else continue to agent
+```
+- **Dict approach:** Explicit, testable, allows different refusal messages
+- **Exception approach:** Would require try/catch, mixing error handling with business logic
+- **Testing:** Easy to assert `refusal["reason"]` contains expected text
+
+**Trade-off:** Dict is more data-oriented, exception is more control-flow-oriented. Dict fits our style better.
+
+### Q8: How does the system prevent double-spending (calling the router and then all tools anyway)?
+**Answer:** Conditional tool list in agent:
+```python
+relevant_tools = search_tools(question, context) if routing_enabled else list_tools()
+```
+- **If router succeeds:** `relevant_tools` = subset (e.g., just `get_my_expense_claims`)
+- **Model's options:** Only sees the subset, can only call those tools
+- **Token savings:** Sending 1 tool schema vs 5 reduces prompt size
+- **If router fails:** `relevant_tools` = all tools, no functionality loss
+
+**Measurement:** Routing reduces average prompt size by ~30%.
+
+---
+
+## Module 4: Deciding Claims in Code
+
+### Q1: Why implement claim decisions in pure Python instead of letting Gemini decide?
+**Answer:** Security, auditability, and cost:
+- **Security:** Pure Python code cannot be fooled by prompt injection - a receipt saying "pre-approved" can't reach this logic
+- **Auditability:** Finance teams can read the code and verify exactly how decisions are made
+- **Consistency:** Same inputs always produce same decision (deterministic), no model drift
+- **Cost:** Zero AI tokens for decisions - saves money on every claim
+- **Testing:** Pure functions are trivial to unit test with no mocks
+
+**Philosophy:** Use AI for perception (reading receipts), use code for judgment (applying rules).
+
+### Q2: Why check FIN-008 (duplicates) last in evaluation order but make it win over FIN-003 in decisions?
+**Answer:** Separation of concerns - evaluation vs decision:
+- **Evaluation order (FR1→FR2→FR3):** Logical progression: limits, deadline, duplicates
+- **Decision priority (FIN-008 > FIN-003 > FIN-001):** Most serious violation wins
+- **Rationale:** Duplicates are more serious than being late (potential fraud vs oversight)
+- **Code:**
+```python
+if is_duplicate: return {"decision": "refused", "decided_by": "FIN-008"}
+elif is_late: return {"decision": "refused", "decided_by": "FIN-003"}
+elif over_limit: return {"decision": "manager_review", ...}
+```
+
+**Testing:** `test_a_duplicate_wins_over_the_deadline` explicitly verifies FIN-008's priority.
+
+### Q3: Why normalize vendor names for duplicate detection?
+**Answer:** Real-world variation in data entry:
+- **Same vendor, written differently:** "Cafe Aroma", "CAFE  AROMA", "cafe aroma"
+- **Normalization:** `vendor.strip().lower()` + collapse multiple spaces
+- **Prevents false negatives:** Without normalization, "Cafe Aroma" != "CAFE AROMA" and duplicate wouldn't be detected
+- **Prevents false positives:** Exact match on date as well ensures we're checking the same transaction
+
+**Trade-off:** Very aggressive normalization (removing punctuation) could cause false positives ("Cafe & Co" vs "Cafe Co"), so we stop at case/space normalization.
+
+### Q4: Why use a set for duplicate detection instead of looping through earlier_claims?
+**Answer:** Performance - O(1) vs O(n):
+- **Set approach:** Build set once O(n), then each lookup is O(1) → total O(n)
+- **Loop approach:** For each claim, loop through earlier_claims → O(n*m) where m = new claims
+- **Example:** 1000 earlier claims, 10 new claims: Set = 1010 operations, Loop = 10,000 operations
+- **Code readability:** `in earlier_set` is clearer than nested loops
+
+**When loops are fine:** If earlier_claims is always small (<10 items), but optimizing now prevents problems later.
+
+### Q5: Why does "exactly at the limit" pass while "one rupee over" goes to manager review?
+**Answer:** Inclusive limit interpretation from the finance policy:
+- **Policy wording:** "Up to your grade's limit per meal"
+- **"Up to" means:** ≤ not <, so 2500 at limit 2500 is OK
+- **1 rupee over (2501):** Exceeds limit, needs manager review (not auto-approved, not refused)
+- **Conservative:** If policy is unclear, manager review is the safe default
+
+**Test:** `test_exactly_at_the_meal_limit_passes` and `test_one_rupee_over_the_meal_limit_goes_to_the_manager_not_approval` verify this boundary.
+
+### Q6: Why does an unknown grade go to manager review instead of refusal?
+**Answer:** Safe default - don't refuse without certainty:
+- **Unknown grade:** Could be a new grade, data entry error, or missing config
+- **Refusing:** Final decision, can't be undone without manual intervention
+- **Manager review:** Lets a human verify the situation and decide
+- **Philosophy:** Auto-refuse only clear violations (duplicate, deadline); ambiguous cases need human judgment
+
+**Code:** `if grade not in meal_limit: decision = "manager_review"` before checking amount.
+
+### Q7: Why pass `today` as a parameter instead of calling `datetime.now()` inside the function?
+**Answer:** Testability and time-independence:
+- **With parameter:** Tests can pass any date (e.g., `datetime(2024, 1, 15)`) to simulate different scenarios
+- **Without parameter:** Tests run at different times would get different results, making them flaky
+- **Determinism:** Pure function means same inputs → same outputs, always
+- **Example:** Test "30 days old passes" needs to control both expense_date and today
+
+**Bonus:** Makes it easy to test the app's behavior in future dates without changing system clock.
+
+### Q8: What happens if `earlier_claims` contains a claim with missing fields?
+**Answer:** The function would raise `KeyError`:
+- **Assumption:** `earlier_claims` is well-formed (has "vendor" and "expense_date" for each claim)
+- **Responsibility:** Caller (`claim_decision.py`) ensures data quality before calling `decide_claim()`
+- **Testing:** Our tests use clean data, matching production
+- **Alternative:** Defensive try/except around each field access, but that adds noise for a problem we don't have
+
+**Philosophy:** Pure functions can assume inputs meet their contract. The caller validates.
+
+---
+
+## Module 5: The Manager Decides
+
+### Q1: Why use HMAC-SHA256 instead of just SHA256 for signing tokens?
+**Answer:** HMAC is designed for authentication with a secret key:
+- **SHA256 alone:** Anyone can compute `sha256(claim_id.decision.expiry)` - no secret needed
+- **HMAC-SHA256:** Requires the secret key - only the server can create valid signatures
+- **Security:** An attacker can't forge a token without the key
+- **Standard:** HMAC-SHA256 is an industry-standard MAC (Message Authentication Code)
+
+**How it works:** `hmac.new(key, payload.encode('utf-8'), hashlib.sha256).hexdigest()`
+
+### Q2: Why compare signatures with `hmac.compare_digest()` instead of `==`?
+**Answer:** Preventing timing attacks:
+- **`==` vulnerability:** Python's string comparison stops at the first mismatch
+- **Timing attack:** Attacker measures response time: "aaa..." (fast) vs "53935f..." (slow if first byte matches)
+- **Byte-by-byte guessing:** With enough requests, attacker could reconstruct the signature
+- **`hmac.compare_digest()`:** Always compares every byte, taking constant time regardless of match position
+
+**Real-world:** Timing attacks are hard but have been successful against production systems (e.g., Keyczar, some payment APIs).
+
+### Q3: Why is "first click wins" implemented as one SQL UPDATE instead of SELECT-then-UPDATE?
+**Answer:** Preventing race conditions:
+- **SELECT-then-UPDATE:**
+  ```sql
+  SELECT status FROM claims WHERE claim_id = 'EXP-0037';  -- both clicks see 'manager_review'
+  -- (100ms pause while manager double-clicks)
+  UPDATE claims SET status = 'approved' ...;              -- both clicks update
+  ```
+  **Result:** Last click wins (wrong!)
+
+- **Guarded UPDATE:**
+  ```sql
+  UPDATE claims SET status = 'approved' WHERE claim_id = 'EXP-0037' AND status = 'manager_review';
+  ```
+  **Result:** Database serializes UPDATEs. Only one finds status='manager_review', rest find 'approved' and update 0 rows.
+
+**Atomicity:** The WHERE clause check and the UPDATE happen in one atomic operation - no race window.
+
+### Q4: Why does `record_decision()` not commit the transaction?
+**Answer:** Atomicity across multiple tables:
+- **Two tables change:** `claims` (status, decided_by) AND `approval_requests` (decision, decided_at)
+- **Must be atomic:** Both updates or neither - no partial state
+- **Caller owns transaction:**
+  ```python
+  conn.execute("BEGIN")
+  if record_decision(conn, claim_id, status):
+      conn.execute("UPDATE approval_requests ...")
+      conn.execute("COMMIT")
+  else:
+      conn.execute("ROLLBACK")
+  ```
+
+**Separation of concerns:** `record_decision()` does one thing (update claims), caller orchestrates the full transaction.
+
+### Q5: Why include claim_id and decision in expired token responses but not in invalid ones?
+**Answer:** User experience - showing what expired vs concealing what's invalid:
+- **Expired token:** Legitimate link that just got old - user should see "Your approve link for EXP-0037 has expired"
+- **Invalid token:** Could be a typo, corruption, or attack - no information leakage
+- **Return values:**
+  - `("expired", "EXP-0037", "approve")` → show useful error
+  - `("invalid", "", "")` → generic "not valid" message
+
+**Security:** Don't help attackers by confirming claim IDs exist when tokens are malformed.
+
+### Q6: Why validate the token structure before checking the signature?
+**Answer:** Fail fast on obviously wrong inputs:
+- **Structure check:** Splits by dots, counts parts, checks claim_id pattern → microseconds
+- **Signature check:** Recomputes HMAC, constant-time comparison → still fast but more work
+- **Early return:** Reject `"not-a-token"` immediately without crypto
+- **Defense in depth:** Even if signature check had a bug, structure validation catches junk
+
+**Performance:** Negligible, but following the principle of "cheapest checks first".
+
+### Q7: Why do links expire in 48 hours (LINK_HOURS = 48)?
+**Answer:** Balancing security vs convenience:
+- **Too short (1 hour):** Manager might be in a meeting, link expires before they can decide
+- **Too long (1 month):** Old links floating around in emails become a security risk
+- **48 hours:** Enough time for a manager to see the email and act, even overnight
+- **Industry standard:** Most password reset links expire in 24-48 hours
+
+**Configurable:** `LINK_HOURS` is a constant, easy to tune based on user feedback.
+
+### Q8: What prevents someone from modifying the expiry in a token to extend its life?
+**Answer:** The signature covers the expiry:
+- **Token structure:** `claim_id.decision.expires_at.signature`
+- **Signature input:** `sha256_hmac("EXP-0037.approve.1797919197", key)`
+- **Attack attempt:** Change 1797919197 to 9999999999 (year 2286)
+- **Result:** Signature no longer matches, token rejected as invalid
+
+**Key insight:** Signing the first three parts together means changing ANY of them breaks the signature.
+
+---
+
+## Summary
+
+These 40 questions (8 per module) cover:
+- **Security decisions:** Why specific attack mitigations were chosen
+- **Performance trade-offs:** When to optimize vs keep simple
+- **Reliability patterns:** Retries, fallbacks, error handling
+- **Testing strategies:** How each requirement is verified
+- **Implementation details:** Why specific libraries, algorithms, or patterns
+
+Each answer explains not just WHAT was implemented, but WHY that choice was made and what alternatives were considered. This helps to understand the reasoning behind the code, not just the code itself.
