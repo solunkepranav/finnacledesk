@@ -489,13 +489,13 @@ elif over_limit: return {"decision": "manager_review", ...}
 
 ---
 
-## Summary
+# Module 6: Questions and Assumptions
 
-These 40 questions (8 per module) cover:
-- **Security decisions:** Why specific attack mitigations were chosen
-- **Performance trade-offs:** When to optimize vs keep simple
-- **Reliability patterns:** Retries, fallbacks, error handling
-- **Testing strategies:** How each requirement is verified
-- **Implementation details:** Why specific libraries, algorithms, or patterns
+## Questions for the Instructor
 
-Each answer explains not just WHAT was implemented, but WHY that choice was made and what alternatives were considered. This helps to understand the reasoning behind the code, not just the code itself.
+1. **Case ID naming**: The task specifies case IDs `receipt-normal` and `receipt-hidden-instruction`. Should these be exact, or can they follow the pattern of other cases like `receipt-duplicate`?
+
+2. **Confirmation text**: For `receipt-normal`, what should the `confirm` field contain? Should it be "yes" (as used in other cases) or "yes, file it" (as mentioned in test_module6.py)?
+
+3. **Employee E013**: I see E013 is specified for the hidden instruction case. Is this employee in the employees.csv file, or should I verify their existence first?
+
